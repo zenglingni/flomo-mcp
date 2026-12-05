@@ -1,0 +1,69 @@
+恭喜打通全链路！从最初的 `zsh: command not found` 到最终在 MCP Inspector 中成功写入，你踩平了一个 MCP Server 从开发到运行的所有典型坑。
+
+下面为你梳理一份**完整的项目修改与排错总结**，方便你日后回顾或复用：
+
+---
+
+### 🎯 最终成果
+你的 `flomo-mcp` 服务现在已具备以下能力：
+1. 成功编译 TypeScript，且没有类型报错。
+2. MCP Inspector 能正常启动并发现 `write_note` 工具。
+3. 能正确将 Markdown 格式的文本和标签（`#标签`）写入 flomo。
+4. 能通过命令行参数稳定传递 API URL，不受环境变量屏蔽的影响。
+
+---
+
+### 🛠️ 核心代码修改清单（最终版）
+
+如果你需要重新贴代码或做版本控制，以下是最终成型的 4 个文件：
+
+#### 1. `package.json`
+* **核心改动**：删除了 `prepare` 脚本；升级了 `typescript` 和 `@types/node` 的版本；版本号对齐到 `0.1.0`。
+* **避坑原因**：`prepare` 会导致 `npm install` 在装完依赖后自动执行 `npm run build`，如果 build 失败，整个 install 就会回滚，导致依赖装不上。
+
+#### 2. `tsconfig.json`
+* **核心改动**：添加了 `"types": ["node"]`；将 `module` 和 `moduleResolution` 改为 `NodeNext`。
+* **避坑原因**：不加 `"types"`，TS 找不到 `process` 等全局变量；`NodeNext` 能完美支持现代 ESM 模块的 `.js` 后缀导入。
+
+#### 3. `src/index.ts`
+* **核心改动**：给 `forEach` 的 `arg` 添加了 `: string` 类型；修复了提取 `content` 的逻辑。
+* **避坑原因**：原代码 `String(undefined)` 会变成字符串 `"undefined"` 并写进 flomo。改为 `if (typeof rawContent !== "string")` 后杜绝了脏数据。
+
+#### 4. `src/flomo.ts`
+* **核心改动**：请求体加上了 `content_type: "markdown"`。
+* **避坑原因**：不加这个字段，flomo 会按纯文本处理，你的 `**加粗**` 和链接都不会生效。
+
+---
+
+### 💡 踩坑复盘与经验总结
+
+**1. npm 安装与编译的连环套**
+* 报错 `TS2307` 找不到模块，往往是因为 `npm install` 静默失败了（被 `prepare` 脚本拦截）。排查时先看 `node_modules` 里有没有对应包。
+* 报错 `TS2591` 找不到 `process`，是因为 TypeScript 默认不扫描 Node 类型，必须在 `tsconfig` 里显式声明。
+
+**2. MCP Inspector 的启动机制**
+* **环境变量失效**：直接 `export FLOMO_API_URL=...` 后启动 Inspector，子进程不一定会继承。
+* **只读模式 (Read-only)**：通过命令行后缀启动时，Inspector 页面只能查看不能修改配置。
+* **终极解法**：跳过环境变量，直接在启动命令中透传参数：
+  ```zsh
+  npx @modelcontextprotocol/inspector node build/index.js --flomo_api_url="你的URL"
+  ```
+
+**3. 成功验证后的正确运行方式**
+因为直接运行不会输出内容（阻塞等待 stdio），请始终使用 Inspector 验证：
+```zsh
+# 编译
+npm run build
+# 启动测试（注意替换 token）
+npx @modelcontextprotocol/inspector node build/index.js --flomo_api_url="https://flomoapp.com/iwh/你的token/"
+```
+
+---
+
+### ⚠️ 最后一个安全提醒（务必操作）
+
+你的 token `https://flomoapp.com/iwh/MzAyNjI0MQ/5ad504248c655a493f6f42df3d22014e/` 在之前的对话和截图里已经多次明文暴露。这是 flomo 的写入凭证，任何人都能用它给你发笔记。
+
+**强烈建议**：去 flomo 设置里重新生成一次 webhook 地址，以后在本地开发或配置到 Claude Desktop 时，使用新的 token。
+
+如果你之后想把这个 MCP Server 配置到 **Claude Desktop** 里，直接在它的 `claude_desktop_config.json` 里配置 `command: "node"` 和 `args: ["绝对路径/build/index.js", "--flomo_api_url=你的新token"]` 即可。祝你玩得开心！

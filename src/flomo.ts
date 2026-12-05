@@ -18,37 +18,31 @@ export class FlomoClient {
    * @returns The response from the Flomo API.
    */
   async writeNote({ content }: { content: string }) {
-    try {
-      if (!content) {
-        throw new Error("invalid content");
-      }
-
-      const req = {
-        content,
-      };
-
-      const resp = await fetch(this.apiUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(req),
-      });
-
-      if (!resp.ok) {
-        throw new Error(`request failed with status ${resp.statusText}`);
-      }
-
-      let result = await resp.json();
-
-      if (result && result.memo && result.memo.slug) {
-        const memoUrl = `https://v.flomoapp.com/mine/?memo_id=${result.memo.slug}`;
-        result.memo.url = memoUrl;
-      }
-
-      return result;
-    } catch (e) {
-      throw e;
+    if (!content) {
+      throw new Error("invalid content");
     }
+
+    const resp = await fetch(this.apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        content,
+        content_type: "markdown",
+      }),
+    });
+
+    if (!resp.ok) {
+      throw new Error(`request failed with status ${resp.statusText}`);
+    }
+
+    const result = await resp.json();
+
+    if (result?.memo?.slug) {
+      result.memo.url = `https://v.flomoapp.com/mine/?memo_id=${result.memo.slug}`;
+    }
+
+    return result;
   }
 }

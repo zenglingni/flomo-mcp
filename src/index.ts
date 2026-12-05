@@ -14,7 +14,7 @@ import { FlomoClient } from "./flomo.js";
  */
 function parseArgs() {
   const args: Record<string, string> = {};
-  process.argv.slice(2).forEach((arg) => {
+  process.argv.slice(2).forEach((arg: string) => {
     if (arg.startsWith("--")) {
       const [key, value] = arg.slice(2).split("=");
       args[key] = value;
@@ -26,13 +26,10 @@ function parseArgs() {
 const args = parseArgs();
 const apiUrl = args.flomo_api_url || process.env.FLOMO_API_URL || "";
 
-/**
- * Create an MCP server with capabilities for tools (to write notes).
- */
 const server = new Server(
   {
     name: "flomo-mcp",
-    version: "0.0.1",
+    version: "0.1.0",
   },
   {
     capabilities: {
@@ -69,13 +66,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         throw new Error("flomo API URL not set");
       }
 
-      const content = String(request.params.arguments?.content);
-      if (!content) {
+      const rawContent = request.params.arguments?.content;
+      if (typeof rawContent !== "string" || !rawContent) {
         throw new Error("Content is required");
       }
 
       const flomo = new FlomoClient({ apiUrl });
-      const result = await flomo.writeNote({ content });
+      const result = await flomo.writeNote({ content: rawContent });
 
       return {
         content: [
@@ -92,10 +89,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 });
 
-/**
- * Start the server using stdio transport.
- * This allows the server to communicate via standard input/output streams.
- */
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
