@@ -13,13 +13,20 @@
   "scripts": {
     "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\"",
     "watch": "tsc --watch",
-    "inspector": "npx @modelcontextprotocol/inspector build/index.js"
+    "inspector": "npx @modelcontextprotocol/inspector build/index.js",
+    "test": "vitest run"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "0.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vite": "latest",
+    "vitest": "^2.1.9"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-darwin-arm64": "latest",
+    "@rolldown/binding-wasm32-wasi": "1.4.0"
   }
 }

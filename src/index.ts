@@ -9,8 +9,7 @@ import {
 import { FlomoClient } from "./flomo.js";
 
 /**
- * Parse command line arguments
- * Example: node index.js --flomo_api_url=https://flomoapp.com/iwh/xxx/xxx/
+ * 解析命令行参数
  */
 function parseArgs() {
   const args: Record<string, string> = {};
@@ -38,6 +37,9 @@ const server = new Server(
   }
 );
 
+/**
+ * 注册所有的工具列表
+ */
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
     tools: [
@@ -47,48 +49,125 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         inputSchema: {
           type: "object",
           properties: {
-            content: {
-              type: "string",
-              description: "Text content of the note with Markdown format",
-            },
+            content: { type: "string", description: "Text content of the note" },
           },
           required: ["content"],
+        },
+      },
+      {
+        name: "search_note",
+        description: "Search notes in flomo by keyword",
+        inputSchema: {
+          type: "object",
+          properties: {
+            keyword: { type: "string", description: "Keyword to search" },
+          },
+          required: ["keyword"],
+        },
+      },
+      {
+        name: "read_note",
+        description: "Read a specific note from flomo by its ID",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "number", description: "The unique ID of the note" },
+          },
+          required: ["id"],
+        },
+      },
+      {
+        name: "delete_note",
+        description: "Delete a note in flomo by its ID",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "number", description: "The unique ID of the note" },
+          },
+          required: ["id"],
         },
       },
     ],
   };
 });
 
+/**
+ * 处理工具的具体调用逻辑
+ */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  switch (request.params.name) {
-    case "write_note": {
-      if (!apiUrl) {
-        throw new Error("flomo API URL not set");
+  const { name, arguments: toolArgs } = request.params;
+
+  // 如果没有配置 URL，写入工具会报错，但模拟工具有可能还能跑
+  if (name === "write_note" && !apiUrl) {
+    throw new Error("flomo API URL not set");
+  }
+
+  const flomo = new FlomoClient({ apiUrl });
+
+  try {
+    switch (name) {
+      case "write_note": {
+        const content = toolArgs?.content;
+        if (typeof content !== "string" || !content) {
+          throw new Error("Content is required");
+        }
+        const result = await flomo.writeNote({ content });
+        return {
+          content: [{ type: "text", text: `Write success: ${JSON.stringify(result)}` }],
+        };
       }
 
-      const rawContent = request.params.arguments?.content;
-      if (typeof rawContent !== "string" || !rawContent) {
-        throw new Error("Content is required");
+      case "search_note": {
+        const keyword = toolArgs?.keyword;
+        if (typeof keyword !== "string" || !keyword) {
+          throw new Error("Keyword is required");
+        }
+        const result = await flomo.searchNote({ keyword });
+        return {
+          content: [
+            { 
+              type: "text", 
+              text: `Found ${result.total} notes for "${result.keyword}":\n${JSON.stringify(result.data, null, 2)}` 
+            }
+          ],
+        };
       }
 
-      const flomo = new FlomoClient({ apiUrl });
-      const result = await flomo.writeNote({ content: rawContent });
+      case "read_note": {
+        const id = Number(toolArgs?.id);
+        if (isNaN(id)) throw new Error("ID must be a valid number");
+        
+        const note = await flomo.readNote({ id });
+        return {
+          content: [{ type: "text", text: `Note Details:\n${JSON.stringify(note, null, 2)}` }],
+        };
+      }
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Write note to flomo success: ${JSON.stringify(result)}`,
-          },
-        ],
-      };
+      case "delete_note": {
+        const id = Number(toolArgs?.id);
+        if (isNaN(id)) throw new Error("ID must be a valid number");
+
+        const result = await flomo.deleteNote({ id });
+        return {
+          content: [{ type: "text", text: result.message }],
+        };
+      }
+
+      default:
+        throw new Error(`Unknown tool: ${name}`);
     }
-
-    default:
-      throw new Error("Unknown tool");
+  } catch (error: any) {
+    // 统一捕获错误，返回给 MCP 客户端
+    return {
+      content: [{ type: "text", text: `Execution failed: ${error.message}` }],
+      isError: true,
+    };
   }
 });
 
+/**
+ * 启动服务
+ */
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
